@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Launch Preflight — Live Production Security, OG Card &amp; Broken-Link Auditor</title>
+<meta name="description" content="Before you post your URL on Show HN, Product Hunt, or Reddit: run a real live check on HTTPS, HSTS, CSP, leaked keys, 404 og:image, TTFB, and broken links — then download an exact per-domain fix ZIP."/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet"/>
+<style>
+  :root { --bg:#0C0D10; --panel:#14161B; --panel2:#1B1E25; --ink:#F4F2EC; --muted:#9BA1AE; --accent:#F97316; --ok:#22C55E; --warn:#F59E0B; --bad:#EF4444; --line:rgba(255,255,255,0.10); }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:'DM Sans',system-ui,sans-serif; line-height:1.55; -webkit-font-smoothing:antialiased; }
+  .top { border-bottom:1px solid var(--line); padding:14px 24px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; background:rgba(12,13,16,0.9); position:sticky; top:0; z-index:20; backdrop-filter:blur(10px); }
+  .brand { font-family:'IBM Plex Mono',monospace; font-weight:600; font-size:0.95rem; letter-spacing:0.02em; color:var(--ink); text-decoration:none; display:flex; align-items:center; gap:9px; }
+  .dot { width:9px; height:9px; border-radius:99px; background:var(--ok); box-shadow:0 0 10px var(--ok); }
+  .meta-pill { font-family:'IBM Plex Mono',monospace; font-size:0.74rem; color:var(--muted); }
+  .wrap { max-width:1080px; margin:0 auto; padding:44px 22px 76px; }
+  .eyebrow { font-family:'IBM Plex Mono',monospace; font-size:0.74rem; letter-spacing:0.08em; text-transform:uppercase; color:var(--accent); margin-bottom:12px; }
+  h1 { font-family:'Instrument Serif',Georgia,serif; font-size:clamp(2.6rem,5.8vw,4.5rem); line-height:0.98; font-weight:400; margin:0 0 14px; letter-spacing:-0.015em; }
+  .sub { font-size:1.06rem; color:var(--muted); max-width:680px; margin:0 0 28px; }
+  .scan-box { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px; box-shadow:0 20px 50px rgba(0,0,0,0.4); }
+  .scan-row { display:flex; gap:10px; flex-wrap:wrap; }
+  .scan-in { flex:1; min-width:240px; padding:14px 16px; border-radius:9px; border:1px solid rgba(255,255,255,0.16); background:#090A0D; color:var(--ink); font:500 1rem 'IBM Plex Mono',monospace; }
+  .scan-in:focus { outline:2px solid var(--accent); border-color:transparent; }
+  .scan-btn { padding:14px 24px; border:none; border-radius:9px; background:var(--accent); color:#111; font:700 0.96rem inherit; cursor:pointer; }
+  .scan-btn:hover { filter:brightness(1.08); }
+  .samples { margin-top:10px; display:flex; gap:8px; flex-wrap:wrap; align-items:center; font-family:'IBM Plex Mono',monospace; font-size:0.74rem; color:var(--muted); }
+  .chip { padding:4px 10px; border-radius:999px; border:1px solid var(--line); background:var(--panel2); color:var(--ink); cursor:pointer; font:inherit; }
+  .chip:hover { border-color:var(--accent); color:var(--accent); }
+  .results { margin-top:26px; display:grid; grid-template-columns:1.35fr 0.85fr; gap:22px; align-items:start; }
+  @media (max-width:880px) { .results { grid-template-columns:1fr; } }
+  .hidden { display:none !important; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:22px; }
+  .score-top { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; padding-bottom:18px; border-bottom:1px solid var(--line); margin-bottom:16px; }
+  .grade-badge { width:68px; height:68px; border-radius:12px; display:grid; place-items:center; font-family:'Instrument Serif',serif; font-size:2.5rem; font-weight:700; }
+  .finding { padding:12px 14px; border-radius:10px; background:var(--panel2); border:1px solid var(--line); margin-bottom:9px; }
+  .f-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:4px; }
+  .sev { font-family:'IBM Plex Mono',monospace; font-size:0.68rem; font-weight:700; padding:2px 7px; border-radius:4px; text-transform:uppercase; }
+  .sev-critical { background:rgba(239,68,68,0.18); color:#FCA5A5; }
+  .sev-warning { background:rgba(245,158,11,0.18); color:#FCD34D; }
+  .sev-pass { background:rgba(34,197,94,0.16); color:#86EFAC; }
+  .f-det { font-size:0.84rem; color:var(--muted); }
+  .pwyw-grid { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin:14px 0; }
+  .pwyw-btn { padding:11px 8px; border-radius:9px; border:1.5px solid var(--line); background:var(--panel2); color:var(--ink); cursor:pointer; font:inherit; text-align:center; }
+  .pwyw-btn.selected { border-color:var(--accent); background:rgba(249,115,22,0.14); }
+  .pwyw-p { font-family:'Instrument Serif',serif; font-size:1.75rem; display:block; line-height:1.1; }
+  .pwyw-l { font-family:'IBM Plex Mono',monospace; font-size:0.68rem; color:var(--muted); }
+  .buy-btn { width:100%; padding:14px 18px; border:none; border-radius:9px; background:var(--accent); color:#111; font:700 0.98rem inherit; cursor:pointer; }
+  .buy-btn:hover { filter:brightness(1.08); }
+  .files { margin-top:14px; font-family:'IBM Plex Mono',monospace; font-size:0.75rem; color:var(--muted); line-height:1.7; background:#090A0D; padding:14px; border-radius:9px; border:1px solid var(--line); }
+  .files strong { color:var(--ink); }
+  .footer { margin-top:52px; padding-top:18px; border-top:1px solid var(--line); display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; font-size:0.78rem; color:var(--muted); }
+  .footer a { color:var(--muted); text-decoration:none; }
+</style>
+</head>
+<body>
+<header class="top">
+  <a href="./" class="brand"><span class="dot"></span>LAUNCH PREFLIGHT</a>
+  <div class="meta-pill">Live Production Security · OG Card · Broken-Link Auditor · MCP: <code>io.github.buckrosen/launch-preflight</code></div>
+</header>
+
+<main class="wrap">
+  <div class="eyebrow">For solo founders about to post their live URL on Show HN, Product Hunt, or Reddit</div>
+  <h1>Catch every embarrassing launch bug before the internet roasts it.</h1>
+  <p class="sub">ChatGPT can't curl your live deployment. Paste your production URL to run a real live check across HTTPS/HSTS/CSP headers, accidental exposed API keys, broken <code>og:image</code> cards, TTFB, and dead links — free, in 4 seconds.</p>
+
+  <section class="scan-box">
+    <div class="scan-row">
+      <input id="urlIn" class="scan-in" type="text" placeholder="https://your-production-app.com"/>
+      <button id="scanBtn" type="button" class="scan-btn">Run Live Pre-Flight →</button>
+    </div>
+    <div class="samples">
+      <span>Test a live domain:</span>
+      <button type="button" class="chip" data-u="example.com">example.com</button>
+      <button type="button" class="chip" data-u="news.ycombinator.com">news.ycombinator.com</button>
+      <button type="button" class="chip" data-u="stripe.com">stripe.com</button>
+    </div>
+    <div id="statusMsg" style="margin-top:10px;font-family:'IBM Plex Mono',monospace;font-size:0.8rem;color:var(--accent);"></div>
+  </section>
+
+  <section id="results" class="results hidden">
+    <div class="card">
+      <div class="score-top">
+        <div>
+          <div id="resDomain" style="font-family:'IBM Plex Mono',monospace;font-size:0.78rem;color:var(--muted);"></div>
+          <h2 id="resHeadline" style="margin:4px 0 2px;font-size:1.55rem;"></h2>
+          <div id="resMeta" style="font-family:'IBM Plex Mono',monospace;font-size:0.76rem;color:var(--muted);"></div>
+        </div>
+        <div id="gradeBadge" class="grade-badge"></div>
+      </div>
+      <div id="findingsList"></div>
+    </div>
+
+    <aside class="card" style="position:sticky;top:76px;">
+      <div style="font-family:'IBM Plex Mono',monospace;font-size:0.72rem;color:var(--accent);text-transform:uppercase;letter-spacing:0.06em;">Tailored Fix Pack ZIP</div>
+      <h3 style="margin:6px 0 8px;font-size:1.25rem;" id="fixTitle">Fix every issue in 2 minutes</h3>
+      <p style="font-size:0.86rem;color:var(--muted);margin:0 0 12px;">We compile an exact per-domain patch ZIP ready to drop into Vercel, Next.js, Cloudflare Pages, or paste into Cursor/Claude Code in one prompt.</p>
+
+      <div style="font-family:'IBM Plex Mono',monospace;font-size:0.7rem;color:var(--muted);text-transform:uppercase;">Pay What It's Worth</div>
+      <div class="pwyw-grid">
+        <button type="button" class="pwyw-btn" data-c="500"><span class="pwyw-p">$5</span><span class="pwyw-l">Indie</span></button>
+        <button type="button" class="pwyw-btn selected" data-c="1900"><span class="pwyw-p">$19</span><span class="pwyw-l">Suggested</span></button>
+        <button type="button" class="pwyw-btn" data-c="3900"><span class="pwyw-p">$39</span><span class="pwyw-l">Supporter</span></button>
+      </div>
+
+      <button id="buyBtn" type="button" class="buy-btn">Download Domain Fix Pack ZIP — $19</button>
+      <div style="font-size:0.73rem;color:var(--muted);text-align:center;margin-top:8px;">No account · No subscription · 1-tap Apple Pay / Card → instant .zip</div>
+      <div id="buyMsg" style="margin-top:8px;font-family:'IBM Plex Mono',monospace;font-size:0.76rem;color:var(--accent);"></div>
+
+      <div class="files">
+        <strong>Compiled specifically for your domain:</strong><br/>
+        ├── vercel.json (HSTS + CSP + clickjacking)<br/>
+        ├── _headers (Cloudflare Pages / Netlify)<br/>
+        ├── next.config.headers.mjs<br/>
+        ├── head-meta-fix.html (OG + Twitter + Canonical)<br/>
+        ├── og-image.svg (1200×630 launch card)<br/>
+        ├── robots.txt + security.txt<br/>
+        ├── AGENT-FIX-PROMPT.txt (1-paste Cursor fix)<br/>
+        └── launch-preflight-report.html
+      </div>
+    </aside>
+  </section>
+
+  <footer class="footer">
+    <div>Polite, authorized public-page audits only · Never stores credentials or probes private endpoints</div>
+    <div><a href="https://github.com/buckrosen/launch-preflight" target="_blank">GitHub + MCP Server ↗</a></div>
+  </footer>
+</main>
+
+<script>
+let API_BASE = "";
+let state = { sessionId: "", lastUrl: "", amountCents: 1900 };
+
+async function loadOrigin() {
+  try {
+    const cfg = await (await fetch("https://buckrosen.github.io/antislop-kit/api-origin.json?_=" + Date.now())).json();
+    if (cfg.api_base) API_BASE = cfg.api_base.replace(/\/$/, "");
+  } catch (e) {}
+}
+
+function esc(s) { return String(s || "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+
+async function runAudit(overrideUrl) {
+  const url = (overrideUrl || document.getElementById("urlIn").value || "").trim();
+  if (!url) return;
+  document.getElementById("urlIn").value = url;
+  if (!API_BASE) await loadOrigin();
+  const st = document.getElementById("statusMsg");
+  st.textContent = "Running live HTTPS, security headers, og:image & broken-link checks...";
+  try {
+    const d = await (await fetch(API_BASE + "/api/preflight/scan", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({ url, session_id: state.sessionId })
+    })).json();
+    if (!d.ok) { st.textContent = d.error || "Audit failed"; return; }
+    state.sessionId = d.session_id || state.sessionId;
+    state.lastUrl = d.final_url || url;
+    st.textContent = "";
+    document.getElementById("results").classList.remove("hidden");
+    document.getElementById("resDomain").textContent = d.final_url;
+    document.getElementById("resHeadline").textContent = `Launch Readiness: ${d.score}/100`;
+    document.getElementById("resMeta").textContent = `TTFB ${d.ttfb_ms}ms · ${d.summary.critical} critical · ${d.summary.warnings} warnings · ${d.summary.passed} passed`;
+    document.getElementById("fixTitle").textContent = `Fix ${d.domain} in 2 minutes`;
+    const gb = document.getElementById("gradeBadge");
+    gb.textContent = d.grade;
+    gb.style.background = d.score >= 80 ? "rgba(34,197,94,0.18)" : (d.score >= 55 ? "rgba(245,158,11,0.18)" : "rgba(239,68,68,0.18)");
+    gb.style.color = d.score >= 80 ? "#86EFAC" : (d.score >= 55 ? "#FCD34D" : "#FCA5A5");
+
+    document.getElementById("findingsList").innerHTML = (d.findings || []).map(f => `
+      <div class="finding">
+        <div class="f-head">
+          <strong>${esc(f.title)}</strong>
+          <span class="sev sev-${f.severity}">${f.severity} · ${esc(f.category)}</span>
+        </div>
+        <div class="f-det">${esc(f.detail)}${f.fix_hint ? `<br/><span style="color:#E5E7EB;">Fix: ${esc(f.fix_hint)}</span>` : ""}</div>
+      </div>`).join("");
+  } catch (e) { st.textContent = "Auditor reconnecting — retry in a moment."; }
+}
+
+document.getElementById("scanBtn").addEventListener("click", () => runAudit());
+document.getElementById("urlIn").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); runAudit(); } });
+document.querySelectorAll(".chip").forEach(c => c.addEventListener("click", () => runAudit(c.dataset.u)));
+
+document.querySelectorAll(".pwyw-btn").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll(".pwyw-btn").forEach(x => x.classList.remove("selected"));
+  b.classList.add("selected");
+  state.amountCents = Number(b.dataset.c || 1900);
+  document.getElementById("buyBtn").textContent = `Download Domain Fix Pack ZIP — $${Math.round(state.amountCents/100)}`;
+}));
+
+document.getElementById("buyBtn").addEventListener("click", async () => {
+  if (!state.lastUrl) return;
+  const msg = document.getElementById("buyMsg");
+  msg.textContent = "Compiling custom fix ZIP for " + state.lastUrl + " & opening Stripe Checkout...";
+  try {
+    const chk = await (await fetch(API_BASE + "/api/preflight/checkout", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({ url: state.lastUrl, amount_cents: state.amountCents, session_id: state.sessionId })
+    })).json();
+    if (chk.checkout_url) window.location.href = chk.checkout_url;
+    else msg.textContent = chk.error || "Checkout unavailable";
+  } catch (e) { msg.textContent = "Connection hiccup — please retry."; }
+});
+
+loadOrigin();
+</script>
+</body>
+</html>
